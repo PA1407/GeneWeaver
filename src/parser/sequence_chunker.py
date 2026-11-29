@@ -20,7 +20,6 @@ def chunk_sequence(sequence, record_id, chunk_size):
 
     return chunks
 
-
 if __name__ == "__main__":
     dna_sequence = "ATGCGTACGTAGCTAG"
 
