@@ -1,11 +1,17 @@
 
-def chunk_sequence(sequence, record_id, chunk_size):
+def chunk_sequence(sequence, record_id, chunk_size, overlap=0):
     if chunk_size <= 0:
         raise ValueError("Chunk size must be greater than zero.")
 
-    chunks = []
+    if overlap < 0 or overlap >= chunk_size:
+        raise ValueError(
+            "Overlap must be non-negative and smaller than chunk size."
+        )
 
-    for i in range(0, len(sequence), chunk_size):
+    chunks = []
+    step_size = chunk_size - overlap
+
+    for i in range(0, len(sequence), step_size):
         chunk = sequence[i:i + chunk_size]
 
         chunk_data = {
@@ -19,25 +25,3 @@ def chunk_sequence(sequence, record_id, chunk_size):
         chunks.append(chunk_data)
 
     return chunks
-
-if __name__ == "__main__":
-    dna_sequence = "ATGCGTACGTAGCTAG"
-
-    result = chunk_sequence(
-        dna_sequence,
-        "gene_001",
-        4
-    )
-
-    print("GENEWEAVER - COORDINATE TRACKING")
-    print("=" * 50)
-
-    for chunk in result:
-        print(f"Chunk ID: {chunk['chunk_id']}")
-        print(f"Sequence: {chunk['sequence']}")
-        print(f"Start: {chunk['start']}")
-        print(f"End: {chunk['end']}")
-        print(f"Length: {chunk['end'] - chunk['start']}")
-        print("-" * 50)
-
-    print(f"Total chunks: {len(result)}")
