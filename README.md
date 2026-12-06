@@ -1,77 +1,51 @@
-# GeneWeaver – Development Progress
+# GeneWeaver – GPU-Accelerated CRISPR Alignment Engine
 
-## Week 1: Project Setup and Core GPU Implementation (Days 1–5)
+## 1. Project Overview
 
-### Day 1 – Project Setup and Environment Configuration
-- Created the GeneWeaver project structure and initialized the Python development environment.
-- Installed required libraries, including NumPy, Numba, Numba-CUDA, Dask and Distributed.
-- Configured and verified CUDA support on the NVIDIA GeForce RTX 3050 Laptop GPU.
-- Created the initial project documentation and Git repository structure.
+GeneWeaver is a GPU-accelerated CRISPR sequence alignment engine designed to identify matching DNA sequences within large genomic sequences. The project aims to improve the speed and efficiency of genomic alignment by combining CPU-based processing, GPU parallel computation, and distributed task scheduling. It supports exact sequence matching as well as mismatch-tolerant alignment, allowing users to identify genomic regions that closely match a given guide sequence. The main objective is to explore how GPU computing and parallel processing can accelerate DNA alignment workloads compared with traditional CPU-based approaches.
 
-### Day 2 – System Architecture and Team Responsibilities
-- Defined the system architecture and major project components.
-- Documented team responsibilities and development tasks.
-- Established the structure for alignment, scheduling, benchmarking and testing modules.
+## 2. Technologies Used
 
-### Day 3 – CPU Alignment Baseline
-- Implemented the CPU-based DNA sequence alignment baseline.
-- Developed exact sequence matching and mismatch detection functionality.
-- Added support for configurable mismatch thresholds.
-- Created unit tests to verify alignment correctness and edge cases.
-- Established the CPU implementation as a reference for GPU performance comparisons.
+The project uses the following technologies:
 
-### Day 4 – GPU Shared-Memory Optimization
-- Implemented CUDA shared-memory-based alignment.
-- Used shared memory to load genomic sequence tiles into GPU blocks.
-- Added overlapping sequence regions to handle alignment windows across block boundaries.
-- Benchmarked the shared-memory implementation against the existing GPU approach.
+- **Python:** Main programming language for implementing the alignment engine and coordinating the different components.
+- **NumPy:** Used for efficient DNA sequence encoding, array operations, and alignment result processing.
+- **Numba CUDA:** Used to develop GPU kernels that perform parallel DNA sequence comparisons.
+- **CUDA:** Provides GPU acceleration and device memory management for parallel execution.
+- **Dask Distributed:** Used to divide genomic data into chunks and distribute alignment tasks across workers.
+- **Pinned Memory and CUDA Streams:** Used to investigate asynchronous memory transfers and improve GPU data movement.
+- **Unittest:** Used to validate functionality and maintain correctness throughout development.
+- **Git and GitHub:** Used for version control, collaboration, and tracking development progress.
 
-### Day 5 – GPU and Dask Integration
-- Integrated the GPU alignment engine with the Dask distributed scheduler.
-- Implemented distributed processing of genomic sequence chunks.
-- Reused the guide sequence on the GPU to reduce repeated guide transfers.
-- Validated GPU-Dask alignment results against the CPU baseline.
+## 3. System Architecture
 
-## Week 2: GPU Performance Optimization and Benchmarking (Days 6–10)
+GeneWeaver follows a modular architecture consisting of several main components:
 
-### Day 6 – GPU Guide Caching
-- Implemented reusable GPU guide-sequence caching.
-- Avoided repeatedly transferring the same guide sequence to GPU memory.
-- Integrated guide caching into the distributed GPU alignment workflow.
-- Benchmarked the impact of caching on repeated alignment operations.
+1. **CPU Alignment Engine:** Provides a baseline implementation for DNA sequence matching and mismatch detection.
+2. **GPU Alignment Engine:** Uses Numba CUDA kernels to compare DNA sequences in parallel across GPU threads.
+3. **GPU Memory Optimization:** Uses reusable device memory, guide caching, shared memory, pinned host memory, and asynchronous CUDA transfers to investigate performance improvements.
+4. **Distributed Scheduler:** Uses Dask to divide genomic sequences into overlapping chunks and schedule alignment tasks.
+5. **Benchmarking and Testing:** Evaluates execution time, memory-transfer overhead, correctness, and performance across different workloads.
 
-### Day 7 – Asynchronous GPU Memory Transfers
-- Implemented an asynchronous GPU alignment workspace.
-- Used CUDA streams and pinned host memory for memory transfers.
-- Introduced reusable host and device buffers.
-- Compared standard GPU alignment with the asynchronous workspace implementation.
+The modular design allows individual components to be optimized and tested independently while supporting integration into the complete alignment pipeline.
 
-### Day 8 – Vectorized DNA Encoding
-- Optimized DNA sequence encoding using vectorized NumPy operations.
-- Replaced the original Python-based encoding loop in the optimized path.
-- Compared encoding performance across different genome sizes.
-- Verified that vectorized encoding produced results identical to the original encoder.
+## 4. Development Work Completed – First Two Weeks
 
-### Day 9 – GPU Result-Processing Optimization
-- Investigated CPU-side processing of GPU alignment results.
-- Implemented NumPy-based filtering using `np.flatnonzero()`.
-- Integrated the reusable result-processing function into the standard GPU, shared-memory and asynchronous alignment implementations.
-- Benchmarked performance across different match densities.
-- Verified correctness using the existing unit tests.
+During the first two weeks, the core CPU and GPU alignment functionality was developed and integrated. A CPU baseline was established for exact and mismatch-tolerant DNA matching, followed by a CUDA-based implementation that performs parallel sequence comparisons on the GPU. Shared-memory optimization and Dask-based distributed processing were explored to improve data handling and scalability. The GPU scheduler was integrated with the alignment engine, including reusable guide caching to reduce repeated transfers. Further optimization work investigated asynchronous CUDA transfers, reusable memory buffers, vectorized DNA encoding, and efficient processing of GPU alignment results. Benchmarking experiments compared CPU, direct GPU, and GPU-Dask execution, while additional experiments evaluated double buffering, GPU result compaction, and early-exit kernel execution. These experiments helped identify performance bottlenecks and determine which optimizations were beneficial for different workloads. The implementation was continuously validated, with the existing automated test suite reaching 56 passing tests.
 
-### Day 10 – GPU Profiling and Double-Buffering Experiments
-- Profiled the GPU alignment pipeline to identify performance bottlenecks.
-- Measured DNA encoding, memory transfers, memory allocation, kernel execution and result transfers separately.
-- Compared standard GPU alignment with reusable asynchronous workspaces.
-- Experimented with single-buffer and double-buffer GPU processing.
-- Tested chunk-boundary correctness using overlapping genomic regions.
-- Compared CPU, direct GPU and GPU-Dask execution performance.
+## 5. Future Work
 
-## Overall Achievements – First Two Weeks
+The next stages of GeneWeaver development will focus on improving performance, scalability, and reliability. Planned work includes:
 
-During the first two weeks, the GPU alignment engine was developed and progressively optimized through CUDA programming, memory-management improvements, distributed scheduling and performance benchmarking.
+- Further optimizing CUDA kernels to reduce unnecessary computations and improve GPU utilization.
+- Investigating more effective memory-transfer strategies and overlapping data transfers with GPU computation.
+- Evaluating GPU result compaction and other result-processing techniques under different match densities.
+- Improving Dask scheduling and worker coordination for larger genomic datasets and distributed environments.
+- Exploring better chunk-size selection and workload balancing.
+- Conducting more extensive performance benchmarks across different genome sizes and mismatch thresholds.
+- Expanding automated tests to cover larger datasets, edge cases, and integrated GPU-distributed execution.
+- Integrating and validating the complete alignment pipeline with the other project components.
 
-Major achievements included:
+## 6. Project Goal
 
-- Implemented a CPU alignment baseline for correctness comparison.
-- Developed GPU-based DNA
+The long-term goal of GeneWeaver is to provide an efficient and scalable CRISPR alignment solution that combines CPU processing, GPU acceleration, and distributed computing to handle increasingly large genomic datasets while maintaining alignment accuracy and reliability.
