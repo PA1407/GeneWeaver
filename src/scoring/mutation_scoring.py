@@ -1,30 +1,29 @@
 
 def score_candidate(target_sequence, candidate_sequence):
-    """
-    Compare a target DNA sequence with a candidate sequence.
+    """Calculate basic sequence similarity."""
 
-    This is a basic sequence-similarity score, not a
-    validated CRISPR off-target scoring model.
-    """
     target_sequence = target_sequence.upper()
     candidate_sequence = candidate_sequence.upper()
 
-    if len(target_sequence) != len(candidate_sequence):
-        raise ValueError("Target and candidate sequences must have equal lengths.")
-
-    if not target_sequence:
+    if not target_sequence or not candidate_sequence:
         raise ValueError("DNA sequences cannot be empty.")
 
-    mismatch_count = 0
+    if len(target_sequence) != len(candidate_sequence):
+        raise ValueError(
+            "Target and candidate sequences must have equal lengths."
+        )
 
-    for target_base, candidate_base in zip(
-        target_sequence, candidate_sequence
-    ):
-        if target_base != candidate_base:
-            mismatch_count += 1
+    mismatch_count = sum(
+        target_base != candidate_base
+        for target_base, candidate_base
+        in zip(target_sequence, candidate_sequence)
+    )
 
     match_count = len(target_sequence) - mismatch_count
-    match_percentage = (match_count / len(target_sequence)) * 100
+
+    match_percentage = (
+        match_count / len(target_sequence)
+    ) * 100
 
     return {
         "mismatch_count": mismatch_count,
@@ -35,24 +34,38 @@ def score_candidate(target_sequence, candidate_sequence):
 
 def rank_candidates(target_sequence, candidates):
     """
-    Rank candidates by sequence match percentage.
+    Rank candidates by sequence similarity.
 
-    Each candidate must contain:
-    candidate_id and sequence.
+    Expected candidate structure:
+    {
+        "candidate_id": "candidate_001",
+        "sequence": "ATGCGT",
+        "start": 10,
+        "end": 16,
+        "pam_sequence": "AGG",
+        "pam_present": True,
+        "pam_proximity": "adjacent"
+    }
+
+    PAM fields are optional metadata, not part of the
+    numerical score in this initial implementation.
     """
+
     results = []
 
     for candidate in candidates:
+
         score = score_candidate(
             target_sequence,
             candidate["sequence"]
         )
 
-        results.append({
-            "candidate_id": candidate["candidate_id"],
-            "sequence": candidate["sequence"],
+        result = {
+            **candidate,
             **score
-        })
+        }
+
+        results.append(result)
 
     results.sort(
         key=lambda item: (
@@ -61,5 +74,8 @@ def rank_candidates(target_sequence, candidates):
         ),
         reverse=True
     )
+
+    for rank, candidate in enumerate(results, start=1):
+        candidate["rank"] = rank
 
     return results

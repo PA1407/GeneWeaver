@@ -1,12 +1,17 @@
+
 from pathlib import Path
 from Bio import SeqIO
 
 
+VALID_DNA_BASES = {"A", "T", "G", "C"}
+
+
 def validate_dna_sequence(sequence):
-    valid_bases = {"A", "T", "G", "C"}
+    """Validate a DNA sequence using A, T, G and C."""
+
     sequence = sequence.upper()
 
-    invalid_bases = set(sequence) - valid_bases
+    invalid_bases = set(sequence) - VALID_DNA_BASES
 
     if invalid_bases:
         return False, invalid_bases
@@ -15,6 +20,8 @@ def validate_dna_sequence(sequence):
 
 
 def parse_fasta(file_path):
+    """Parse a FASTA file and return structured genomic records."""
+
     fasta_path = Path(file_path)
 
     if not fasta_path.is_file():
@@ -22,32 +29,32 @@ def parse_fasta(file_path):
             f"FASTA file not found: {file_path}"
         )
 
-    try:
-        records = []
+    records = []
 
+    try:
         for record in SeqIO.parse(str(fasta_path), "fasta"):
+
             sequence = str(record.seq).upper()
+
+            if not sequence:
+                raise ValueError(
+                    f"Empty DNA sequence in record: {record.id}"
+                )
 
             is_valid, invalid_bases = validate_dna_sequence(sequence)
 
             if not is_valid:
                 raise ValueError(
-                    f"Invalid DNA sequence in {record.id}: {invalid_bases}"
+                    f"Invalid DNA bases in {record.id}: "
+                    f"{sorted(invalid_bases)}"
                 )
 
-            record_data = {
+            records.append({
                 "record_id": record.id,
                 "description": record.description,
                 "sequence": sequence,
                 "length": len(sequence)
-            }
-
-            records.append(record_data)
-
-        if not records:
-            raise ValueError("No FASTA records found.")
-
-        return records
+            })
 
     except ValueError:
         raise
@@ -58,24 +65,19 @@ def parse_fasta(file_path):
         ) from error
 
     if not records:
-        raise ValueError("No FASTA records found.")
+        raise ValueError("No FASTA records found in the file.")
 
     return records
 
 
 if __name__ == "__main__":
-    fasta_file = "data/input/sample_genome.fasta"
+    file_path = "data/input/sample_genome.fasta"
 
-    parsed_records = parse_fasta(fasta_file)
-
-    print("GENEWEAVER - FASTA PARSER RESULTS")
-    print("=" * 45)
+    parsed_records = parse_fasta(file_path)
 
     for record in parsed_records:
         print(f"Record ID: {record['record_id']}")
         print(f"Description: {record['description']}")
-        print(f"DNA Sequence: {record['sequence']}")
-        print(f"Sequence Length: {record['length']}")
-        print("-" * 45)
-
-    print(f"Total records: {len(parsed_records)}")
+        print(f"Length: {record['length']}")
+        print(f"Sequence: {record['sequence']}")
+        print("-" * 50)
