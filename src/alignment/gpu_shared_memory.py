@@ -57,7 +57,8 @@ def shared_alignment_kernel(guide, genome, mismatch_counts):
 def gpu_alignment_shared(
     guide_sequence,
     genomic_sequence,
-    max_mismatches=2
+    max_mismatches=2,
+    threads_per_block=128
 ):
 
     if not guide_sequence:
@@ -74,7 +75,10 @@ def gpu_alignment_shared(
 
     total_windows = len(genome) - len(guide) + 1
 
-    threads_per_block = 128
+    if threads_per_block not in (64, 128, 256):
+      raise ValueError(
+        "threads_per_block must be 64, 128, or 256"
+    )
 
     tile_length = threads_per_block + len(guide) - 1
 

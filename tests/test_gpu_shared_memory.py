@@ -48,6 +48,30 @@ class TestSharedMemoryAlignment(unittest.TestCase):
         with self.assertRaises(ValueError):
             gpu_alignment_shared("ATGX", "ATGC")
 
+    def test_supported_block_sizes(self):
+       guide = "ATGC"
+       genome = "A" * 126 + guide + "C" * 200
+
+       for block_size in (64, 128, 256):
+         original = gpu_alignment(guide, genome, 0)
+
+         optimized = gpu_alignment_shared(
+            guide,
+            genome,
+            0,
+            threads_per_block=block_size
+        )
+
+         self.assertEqual(optimized, original)
+
+    def test_invalid_block_size(self):
+      with self.assertRaises(ValueError):
+        gpu_alignment_shared(
+            "ATGC",
+            "ATGCATGC",
+            threads_per_block=512
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

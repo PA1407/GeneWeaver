@@ -1,80 +1,169 @@
 
-import random
-import statistics
-import time
 import sys
+import statistics
 from pathlib import Path
+
+import numpy as np
+from numba import cuda
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.alignment.gpu_engine import gpu_alignment
-from src.alignment.gpu_shared_memory import gpu_alignment_shared
+from src.alignment.gpu_engine import (
+    encode_sequence_vectorized,
+    alignment_kernel,
+)
+from src.alignment.gpu_shared_memory import shared_alignment_kernel
 
 
-def generate_genome(size, guide):
-    random.seed(42)
-    genome = "".join(random.choices("ATGC", k=size))
+def measure_kernel(kernel, blocks, threads, args, shared_bytes=0):
+    """Measure kernel execution using CUDA events."""
 
-    genome = genome[:100] + guide + genome[100 + len(guide):]
-    genome = genome[:500] + guide + genome[500 + len(guide):]
+    start_event = cuda.event(timing=True)
+    end_event = cuda.event(timing=True)
 
-    return genome
+    start_event.record()
 
+    if shared_bytes:
+        kernel[blocks, threads, 0, shared_bytes](*args)
+    else:
+        kernel[blocks, threads](*args)
 
-def measure_time(function, guide, genome, runs=5):
-    timings = []
-    results = None
+    end_event.record()
+    end_event.synchronize()
 
-    for _ in range(runs):
-        start = time.perf_counter()
-        results = function(guide, genome, 2)
-        timings.append(time.perf_counter() - start)
-
-    return results, statistics.median(timings)
+    return cuda.event_elapsed_time(start_event, end_event) / 1000.0
 
 
-def main():
-    guide = "ATGCGTACGTAGCTAGCTAA"
+def benchmark():
+    guide_sequence = "ATGCGTACGTAGCTAGCTAA"
     genome_sizes = [10_000, 100_000, 500_000, 1_000_000]
+    block_sizes = [64, 128, 256]
 
-    print("GENEWEAVER: GPU GLOBAL vs SHARED MEMORY")
-    print("=" * 65)
+    warmup_runs = 3
+    measured_runs = 15
 
-    # Warm up both kernels before timing.
-    warmup_genome = "ATGC" * 1000
-    gpu_alignment(guide, warmup_genome, 2)
-    gpu_alignment_shared(guide, warmup_genome, 2)
+    print("\nDAY 16: CUDA BLOCK SIZE AND MEMORY STRATEGY")
+    print("=" * 75)
+    print("GPU: NVIDIA GeForce RTX 3050 Laptop GPU")
+    print(f"Block sizes: {block_sizes}")
 
-    print("GPU warm-up completed.")
+    guide = encode_sequence_vectorized(guide_sequence)
+    d_guide = cuda.to_device(guide)
 
     for size in genome_sizes:
-        print("\n" + "-" * 65)
+        print("\n" + "-" * 75)
         print(f"Genome size: {size:,} bases")
 
-        genome = generate_genome(size, guide)
+        rng = np.random.default_rng(42)
+        genome = rng.integers(0, 4, size=size, dtype=np.int32)
+        d_genome = cuda.to_device(genome)
 
-        original_results, original_time = measure_time(
-            gpu_alignment, guide, genome
-        )
+        total_windows = size - len(guide) + 1
 
-        shared_results, shared_time = measure_time(
-            gpu_alignment_shared, guide, genome
-        )
+        for threads in block_sizes:
+            blocks = (total_windows + threads - 1) // threads
 
-        print(f"Original GPU time: {original_time:.6f} seconds")
-        print(f"Shared-memory GPU time: {shared_time:.6f} seconds")
-        print(f"Results identical: {original_results == shared_results}")
-
-        if shared_time > 0:
-            print(
-                f"Shared-memory speedup: "
-                f"{original_time / shared_time:.2f}x"
+            d_global_output = cuda.device_array(
+                total_windows, dtype=np.int32
+            )
+            d_shared_output = cuda.device_array(
+                total_windows, dtype=np.int32
             )
 
-    print("\n" + "=" * 65)
-    print("BENCHMARK COMPLETED")
+            shared_bytes = (
+                threads + len(guide) - 1
+            ) * np.dtype(np.int32).itemsize
+
+            global_args = (
+                d_guide, d_genome, d_global_output
+            )
+            shared_args = (
+                d_guide, d_genome, d_shared_output
+            )
+
+            # Warm up both kernels for this block configuration.
+            for _ in range(warmup_runs):
+                measure_kernel(
+                    alignment_kernel,
+                    blocks,
+                    threads,
+                    global_args,
+                )
+                measure_kernel(
+                    shared_alignment_kernel,
+                    blocks,
+                    threads,
+                    shared_args,
+                    shared_bytes,
+                )
+
+            global_times = []
+            shared_times = []
+
+            # Alternate execution order to reduce ordering bias.
+            for run in range(measured_runs):
+                if run % 2 == 0:
+                    global_time = measure_kernel(
+                        alignment_kernel,
+                        blocks,
+                        threads,
+                        global_args,
+                    )
+                    shared_time = measure_kernel(
+                        shared_alignment_kernel,
+                        blocks,
+                        threads,
+                        shared_args,
+                        shared_bytes,
+                    )
+                else:
+                    shared_time = measure_kernel(
+                        shared_alignment_kernel,
+                        blocks,
+                        threads,
+                        shared_args,
+                        shared_bytes,
+                    )
+                    global_time = measure_kernel(
+                        alignment_kernel,
+                        blocks,
+                        threads,
+                        global_args,
+                    )
+
+                global_times.append(global_time)
+                shared_times.append(shared_time)
+
+            # Validate results outside the timed sections.
+            global_results = d_global_output.copy_to_host()
+            shared_results = d_shared_output.copy_to_host()
+
+            if not np.array_equal(global_results, shared_results):
+                raise AssertionError(
+                    f"Mismatch at genome size {size}, "
+                    f"block size {threads}"
+                )
+
+            global_median = statistics.median(global_times)
+            shared_median = statistics.median(shared_times)
+
+            ratio = global_median / shared_median
+
+            print(
+                f"Block {threads:3d} | "
+                f"Global: {global_median * 1000:.3f} ms | "
+                f"Shared: {shared_median * 1000:.3f} ms | "
+                f"Global/Shared: {ratio:.2f}x | "
+                f"Correct: PASS"
+            )
+
+    print("\n" + "=" * 75)
+    print("BLOCK SIZE EXPERIMENT COMPLETED")
 
 
 if __name__ == "__main__":
-    main()
+    if not cuda.is_available():
+        raise RuntimeError("CUDA is not available")
+
+    benchmark()

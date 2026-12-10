@@ -170,7 +170,6 @@ def benchmark():
     print("\nAll GPU mismatch counts match the CPU reference.")
     print("DAY 15 BENCHMARK COMPLETED SUCCESSFULLY.")
 
-
 if __name__ == "__main__":
     if not cuda.is_available():
         raise RuntimeError("CUDA is not available")
