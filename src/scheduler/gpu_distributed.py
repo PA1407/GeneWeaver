@@ -1,3 +1,4 @@
+from threading import Lock
 
 from dask import delayed
 from distributed import Client, LocalCluster, get_worker
@@ -11,20 +12,50 @@ from src.alignment.gpu_engine import (
 from src.scheduler.distributed import split_genome
 
 
-# Worker-local cache for GPU guide arrays.
-_GPU_GUIDE_CACHE = {}
+# Unique key for this project's cache in each Dask worker.
+_WORKER_CACHE_KEY = "geneweaver_gpu_guide_cache"
+
+# Protects initialization of worker-specific caches.
+_WORKER_CACHE_INIT_LOCK = Lock()
 
 
-def get_device_guide(guide_sequence):
-    """Transfer a guide to GPU memory once per worker."""
+class _WorkerGuideCache:
+    """Thread-safe cache of GPU guide arrays for one Dask worker."""
 
-    if guide_sequence not in _GPU_GUIDE_CACHE:
-        encoded_guide = encode_sequence_vectorized(guide_sequence)
-        _GPU_GUIDE_CACHE[guide_sequence] = cuda.to_device(
-            encoded_guide
-        )
+    def __init__(self):
+        self.guides = {}
+        self.lock = Lock()
 
-    return _GPU_GUIDE_CACHE[guide_sequence]
+    def get_or_create(self, guide_sequence):
+        """Return a cached device guide or transfer it to the GPU."""
+
+        with self.lock:
+            if guide_sequence not in self.guides:
+                encoded_guide = encode_sequence_vectorized(
+                    guide_sequence
+                )
+
+                self.guides[guide_sequence] = cuda.to_device(
+                    encoded_guide
+                )
+
+            return self.guides[guide_sequence]
+
+
+def get_device_guide(guide_sequence, worker=None):
+    """Get or create a guide array in the specified Dask worker."""
+
+    if worker is None:
+        worker = get_worker()
+
+    with _WORKER_CACHE_INIT_LOCK:
+        cache = worker.extensions.get(_WORKER_CACHE_KEY)
+
+        if cache is None:
+            cache = _WorkerGuideCache()
+            worker.extensions[_WORKER_CACHE_KEY] = cache
+
+    return cache.get_or_create(guide_sequence)
 
 
 def process_gpu_chunk(
@@ -33,12 +64,14 @@ def process_gpu_chunk(
     start_position,
     max_mismatches=2
 ):
-    """Process a genomic chunk using a reusable GPU guide."""
+    """Process a genomic chunk using a worker-local GPU guide."""
 
-    # This function is expected to execute inside a Dask worker.
-    get_worker()
+    worker = get_worker()
 
-    d_guide = get_device_guide(guide_sequence)
+    d_guide = get_device_guide(
+        guide_sequence,
+        worker
+    )
 
     matches = gpu_alignment_with_device_guide(
         d_guide,
