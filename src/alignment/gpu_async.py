@@ -1,7 +1,8 @@
 
-
+from threading import Lock
 import numpy as np
 from numba import cuda
+
 
 from src.alignment.gpu_engine import (
     encode_sequence_vectorized,
@@ -22,6 +23,7 @@ class GPUAsyncWorkspace:
 
         self.guide_length = guide_length
         self.genome_length = genome_length
+        self._lock = Lock()
 
         self.total_windows = (
             genome_length - guide_length + 1
@@ -70,6 +72,17 @@ class GPUAsyncWorkspace:
 
     def align(self, guide_sequence, genomic_sequence,
               max_mismatches=2):
+        """Run alignment safely using this reusable workspace."""
+
+        with self._lock:
+            return self._align_unlocked(
+                guide_sequence,
+                genomic_sequence,
+                max_mismatches
+            )
+
+    def _align_unlocked(self, guide_sequence, genomic_sequence,
+                        max_mismatches=2):
 
         if len(guide_sequence) != self.guide_length:
             raise ValueError("Guide length does not match workspace.")

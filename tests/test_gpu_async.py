@@ -1,8 +1,8 @@
-
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 
 from src.alignment.gpu_engine import gpu_alignment
-from src.alignment.gpu_async import gpu_alignment_async
+from src.alignment.gpu_async import GPUAsyncWorkspace, gpu_alignment_async
 
 
 class TestGPUAsync(unittest.TestCase):
@@ -92,6 +92,40 @@ class TestGPUAsync(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             workspace.align("ATGC", "GGATGCT", 1)
+
+    def test_shared_workspace_is_thread_safe(self):
+        guide = "ATGC"
+
+        genome_one = "GGATGCTTATGC"
+        genome_two = "CCCCATGCAAAA"
+
+        workspace = GPUAsyncWorkspace(
+            len(guide),
+            len(genome_one)
+        )
+
+        expected_one = gpu_alignment(
+            guide, genome_one, 1
+        )
+
+        expected_two = gpu_alignment(
+            guide, genome_two, 1
+        )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_one = executor.submit(
+                workspace.align, guide, genome_one, 1
+            )
+
+            future_two = executor.submit(
+                workspace.align, guide, genome_two, 1
+            )
+
+            result_one = future_one.result()
+            result_two = future_two.result()
+
+        self.assertEqual(result_one, expected_one)
+        self.assertEqual(result_two, expected_two)
 
 
 
