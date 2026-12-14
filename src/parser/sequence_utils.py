@@ -1,28 +1,24 @@
-DNA_COMPLEMENT = {
-    "A": "T",
-    "T": "A",
-    "G": "C",
-    "C": "G"
-}
-
 
 def reverse_complement(sequence):
-    """
-    Generate the reverse complement of a DNA sequence.
-    """
+    """Generate the reverse complement of a DNA sequence."""
+
+    sequence = sequence.upper().strip()
+
     if not sequence:
         raise ValueError("DNA sequence cannot be empty.")
 
-    sequence = sequence.upper()
+    invalid = set(sequence) - set("ATGC")
 
-    invalid_bases = set(sequence) - set(DNA_COMPLEMENT)
+    if invalid:
+        raise ValueError(f"Invalid DNA bases: {invalid}")
 
-    if invalid_bases:
-        raise ValueError(
-            f"Invalid DNA bases found: {sorted(invalid_bases)}"
-        )
+    complement = {
+        "A": "T",
+        "T": "A",
+        "G": "C",
+        "C": "G"
+    }
 
     return "".join(
-        DNA_COMPLEMENT[base]
-        for base in reversed(sequence)
+        complement[base] for base in reversed(sequence)
     )
