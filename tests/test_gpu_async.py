@@ -93,6 +93,32 @@ class TestGPUAsync(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace.align("ATGC", "GGATGCT", 1)
 
+    def test_workspace_rejects_zero_guide_length(self):
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(0, 12)
+
+    def test_workspace_rejects_zero_genome_length(self):
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(4, 0)
+
+    def test_workspace_rejects_negative_lengths(self):
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(-1, 12)
+
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(4, -12)
+
+    def test_workspace_rejects_guide_longer_than_genome(self):
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(12, 4)
+
+    def test_workspace_rejects_non_integer_lengths(self):
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(4.5, 12)
+
+        with self.assertRaises(ValueError):
+            GPUAsyncWorkspace(4, 12.5)
+
     def test_shared_workspace_is_thread_safe(self):
         guide = "ATGC"
 

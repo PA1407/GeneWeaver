@@ -21,6 +21,23 @@ class GPUAsyncWorkspace:
 
     def __init__(self, guide_length, genome_length):
 
+        for name, value in (
+            ("Guide length", guide_length),
+            ("Genome length", genome_length)
+        ):
+            if isinstance(value, (bool, np.bool_)) or not isinstance(
+                value, (int, np.integer)
+            ):
+                raise ValueError(f"{name} must be an integer.")
+
+            if value <= 0:
+                raise ValueError(f"{name} must be positive.")
+
+        if guide_length > genome_length:
+            raise ValueError(
+                "Guide length cannot exceed genome length."
+            )
+
         self.guide_length = guide_length
         self.genome_length = genome_length
         self._lock = Lock()
