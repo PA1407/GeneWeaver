@@ -156,7 +156,7 @@ class GPUAsyncWorkspace:
 
         return process_alignment_results(
             self.pinned_results,
-            genomic_sequence,
+            genomic_sequence.upper(),
             self.guide_length,
             max_mismatches
         )

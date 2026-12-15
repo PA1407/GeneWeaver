@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
+from src.alignment.cpu_baseline import find_matches_with_mismatches
 from src.alignment.gpu_engine import gpu_alignment
 from src.alignment.gpu_async import GPUAsyncWorkspace, gpu_alignment_async
 
@@ -152,6 +153,31 @@ class TestGPUAsync(unittest.TestCase):
 
         self.assertEqual(result_one, expected_one)
         self.assertEqual(result_two, expected_two)
+
+
+
+    def test_workspace_normalizes_lowercase_results(self):
+        guide = "atgc"
+        genome = "ggatgcttatgc"
+
+        workspace = GPUAsyncWorkspace(
+            len(guide),
+            len(genome)
+        )
+
+        expected = find_matches_with_mismatches(
+            guide, genome, 0
+        )
+
+        actual = workspace.align(
+            guide, genome, 0
+        )
+
+        self.assertEqual(actual, expected)
+        self.assertEqual(
+            [item["sequence"] for item in actual],
+            ["ATGC", "ATGC"]
+        )
 
 
 
