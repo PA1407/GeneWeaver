@@ -1,3 +1,5 @@
-biopython
-textual
-pytest
+numpy>=2.0
+numba>=0.61
+dask[distributed]>=2024.1
+biopython>=1.88
+textual>=8.2.8
