@@ -150,60 +150,6 @@ class TestGPUDistributedAlignment(unittest.TestCase):
             self.assertEqual(mock_transfer.call_count, 2)
 
     def test_real_workers_have_separate_caches(self):
-         with LocalCluster(
-            n_workers=2,
-            threads_per_worker=1,
-            processes=False,
-            dashboard_address=None
-        ) as cluster:
-
-            with Client(cluster) as client:
-                workers = list(client.scheduler_info()["workers"])
-
-                self.assertEqual(len(workers), 2)
-
-                results = {}
-
-                for worker_address in workers:
-                    first = client.submit(
-                        inspect_worker_cache,
-                        "ATGC",
-                        workers=[worker_address],
-                        allow_other_workers=False
-                    ).result()
-
-                    second = client.submit(
-                        inspect_worker_cache,
-                        "ATGC",
-                        workers=[worker_address],
-                        allow_other_workers=False
-                    ).result()
-
-                    self.assertEqual(
-                        first["cache_id"],
-                        second["cache_id"]
-                    )
-
-                    self.assertEqual(
-                        first["guide_id"],
-                        second["guide_id"]
-                    )
-
-                    results[worker_address] = first
-
-                worker_results = list(results.values())
-
-                self.assertNotEqual(
-                    worker_results[0]["cache_id"],
-                    worker_results[1]["cache_id"]
-                )
-
-                self.assertNotEqual(
-                    worker_results[0]["guide_id"],
-                    worker_results[1]["guide_id"]
-                )
-
-    def test_real_workers_have_separate_caches(self):
         with LocalCluster(
             n_workers=2,
             threads_per_worker=1,

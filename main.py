@@ -1,15 +1,13 @@
-"""
+﻿"""
 GeneWeaver Main Entry Point
-Integrates:
-- BioPython FASTA Parser (src/parser/genomic_parser.py)
-- Numba CUDA & Dask Distributed Alignment (src/alignment/, src/scheduler/)
-- PAM & Mutation Scoring (src/scoring/)
-- Textual TUI Dashboard with Live GPU Telemetry & Red Mismatch Highlighting (src/dashboard/)
 """
 
 import argparse
+from contextlib import ExitStack
 from time import perf_counter
+
 from numba import cuda
+from distributed import Client, LocalCluster
 
 from src.parser.genomic_parser import parse_fasta
 from src.alignment.cpu_baseline import find_matches_with_mismatches
@@ -34,19 +32,18 @@ def run_pipeline(
     print("\n========== GENEWEAVER ==========")
     print("Starting genomic analysis...\n")
 
-    # Step 1: Parse FASTA via BioPython
     print("[1/4] Parsing FASTA file...")
     records = parse_fasta(fasta_path)
     print(f"Parsed {len(records)} genomic records.")
 
-    # Step 2: Select execution backend (CUDA GPU + Dask or CPU fallback)
     cuda_ok = False
     try:
         cuda_ok = cuda.is_available()
     except Exception:
         cuda_ok = False
 
-    use_gpu = (mode in ("auto", "gpu", "shared")) and cuda_ok
+    use_gpu = mode in ("auto", "gpu", "shared") and cuda_ok
+
     if use_gpu and mode == "shared":
         backend_name = "CUDA Shared Memory GPU"
     elif use_gpu:
@@ -57,53 +54,71 @@ def run_pipeline(
         backend_name = "CPU + Dask Distributed (GPU Fallback)"
 
     print(f"\n[2/4] Running CRISPR off-target alignment ({backend_name})...")
+
     t0 = perf_counter()
     candidates = []
 
-    for record in records:
-        seq = record["sequence"]
-        rec_id = record["record_id"]
+    # Reuse one GPU+Dask cluster across all FASTA records.
+    with ExitStack() as stack:
+        gpu_client = None
 
-        if use_gpu and mode == "shared":
-            matches = gpu_alignment_shared(
-                target_sequence,
-                seq,
-                max_mismatches=max_mismatches,
+        if use_gpu and mode != "shared" and records:
+            cluster = stack.enter_context(
+                LocalCluster(
+                    n_workers=1,
+                    threads_per_worker=1,
+                    processes=False,
+                    dashboard_address=None,
+                )
             )
-        elif use_gpu:
-            matches = gpu_distributed_alignment(
-                target_sequence,
-                seq,
-                chunk_size=chunk_size,
-                max_mismatches=max_mismatches,
-            )
-        elif mode == "cpu":
-            matches = find_matches_with_mismatches(
-                target_sequence,
-                seq,
-                max_mismatches=max_mismatches,
-            )
-        else:
-            matches = distributed_alignment(
-                target_sequence,
-                seq,
-                chunk_size=chunk_size,
-                max_mismatches=max_mismatches,
-            )
+            gpu_client = stack.enter_context(Client(cluster))
 
-        for match in matches:
-            start = match["position"]
-            end = start + len(target_sequence)
-            pam_info = check_candidate_pam(seq, start, end)
-            candidates.append({
-                "candidate_id": f"{rec_id}_{start}_{end}",
-                "record_id": rec_id,
-                "sequence": match["sequence"],
-                "start": start,
-                "end": end,
-                "pam_sequence": pam_info["pam_sequence"],
-                "pam_present": pam_info["pam_present"],
-            })
+        for record in records:
+            seq = record["sequence"]
+            rec_id = record["record_id"]
+
+            if use_gpu and mode == "shared":
+                matches = gpu_alignment_shared(
+                    target_sequence,
+                    seq,
+                    max_mismatches=max_mismatches,
+                )
+            elif use_gpu:
+                matches = gpu_distributed_alignment(
+                    target_sequence,
+                    seq,
+                    chunk_size=chunk_size,
+                    max_mismatches=max_mismatches,
+                    client=gpu_client,
+                )
+            elif mode == "cpu":
+                matches = find_matches_with_mismatches(
+                    target_sequence,
+                    seq,
+                    max_mismatches=max_mismatches,
+                )
+            else:
+                matches = distributed_alignment(
+                    target_sequence,
+                    seq,
+                    chunk_size=chunk_size,
+                    max_mismatches=max_mismatches,
+                )
+
+            for match in matches:
+                start = match["position"]
+                end = start + len(target_sequence)
+                pam_info = check_candidate_pam(seq, start, end)
+
+                candidates.append({
+                    "candidate_id": f"{rec_id}_{start}_{end}",
+                    "record_id": rec_id,
+                    "sequence": match["sequence"],
+                    "start": start,
+                    "end": end,
+                    "pam_sequence": pam_info["pam_sequence"],
+                    "pam_present": pam_info["pam_present"],
+                })
 
     elapsed = perf_counter() - t0
     print(f"[3/4] Found {len(candidates)} candidates in {elapsed:.4f}s.")
@@ -112,7 +127,6 @@ def run_pipeline(
         print("No matching CRISPR candidates found within the mismatch threshold.")
         return []
 
-    # Step 4: Score and rank candidates
     print("\n[4/4] Scoring and ranking candidates...")
     ranked_candidates = rank_candidates(target_sequence, candidates)
     print(f"Ranked {len(ranked_candidates)} candidates.")
@@ -125,11 +139,15 @@ def run_pipeline(
             elapsed_sec=elapsed,
         )
     else:
-        for c in ranked_candidates[:20]:
+        for candidate in ranked_candidates[:20]:
             print(
-                f"  #{c['rank']:<3} {c['candidate_id']:<20} | "
-                f"{c['sequence']} | MM={c['mismatch_count']} | "
-                f"Match={c['match_percentage']}% | PAM={c.get('pam_sequence')} ({c.get('pam_present')})"
+                f"  #{candidate['rank']:<3} "
+                f"{candidate['candidate_id']:<20} | "
+                f"{candidate['sequence']} | "
+                f"MM={candidate['mismatch_count']} | "
+                f"Match={candidate['match_percentage']}% | "
+                f"PAM={candidate.get('pam_sequence')} "
+                f"({candidate.get('pam_present')})"
             )
 
     return ranked_candidates
@@ -148,7 +166,12 @@ if __name__ == "__main__":
         choices=["auto", "gpu", "shared", "dask-cpu", "cpu"],
         default="auto",
     )
-    parser.add_argument("--no-tui", action="store_true", help="Print results instead of launching TUI")
+    parser.add_argument(
+        "--no-tui",
+        action="store_true",
+        help="Print results instead of launching TUI",
+    )
+
     args = parser.parse_args()
 
     run_pipeline(
